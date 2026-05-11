@@ -11,6 +11,8 @@ const users = require('./users');
 const courses = require('./courses');
 const authors = require('./authors');
 
+const verifyToken = require('./auth/middleware');
+
 const dbConfig = {
   host: process.env.POSTGRES_HOST,
   port: process.env.POSTGRES_PORT,
@@ -22,14 +24,6 @@ const dbConfig = {
 app.use(express.json());
 app.use(express.urlencoded({extended: true}));
 app.use(cookieParser());
-
-const toJSON = (str) => {
-  try {
-    return JSON.parse(str);
-  } catch (e) {
-    return null;
-  }
-}
 
 const metricsMiddleware = promBundle({
   includeMethod: true,
@@ -76,16 +70,13 @@ const isPublicPath = (path) => {
 
 // auth middleware
 app.use((req, res, next) => {
-  const cookieString = req.cookies['main_session'] || '';
-  const cookieValue = Buffer.from(cookieString, 'base64').toString('ascii');
-  const session = toJSON(cookieValue);
-  console.log(`cookie session: ${JSON.stringify(session)}`);
-  if (session?.userId || isPublicPath(req.path)) {
-    req.session = session;
-    next();
-    return;
+
+  if(isPublicPath(req.path)) {
+    return next();
   }
-  res.status(401).json({error: 'Unauthorized'});
+
+  verifyToken(req, res, next);
+
 });
 
 app.get('/', (req, res) => {

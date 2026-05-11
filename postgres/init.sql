@@ -62,6 +62,13 @@ CREATE TABLE user_payments (
   FOREIGN KEY (payment_id) REFERENCES payments (id)
 );
 
+CREATE TABLE orders (
+  id SERIAL PRIMARY KEY,
+  owner_id INTEGER REFERENCES users(id),
+  description TEXT,
+  total NUMERIC
+);
+
 INSERT INTO roles (role_name) VALUES ('admin');
 INSERT INTO roles (role_name) VALUES ('user');
 
@@ -95,6 +102,10 @@ INSERT INTO payments (user_id, amount, description, date) VALUES (2, 20.00, 'Jav
 
 INSERT INTO user_payments (user_id, payment_id) VALUES (2, 1);
 INSERT INTO user_payments (user_id, payment_id) VALUES (2, 2);
+
+INSERT INTO orders (owner_id, description, total) VALUES (1, 'Orden de admin', 100.00);
+INSERT INTO orders (owner_id, description, total) VALUES (2, 'Orden de user1', 200.00);
+INSERT INTO orders (owner_id, description, total) VALUES (3, 'Orden de user2', 300.00);
 
 -- Get users list including user role, payment, and courses data
 

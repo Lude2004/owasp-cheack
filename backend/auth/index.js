@@ -5,11 +5,14 @@ const { v4: uuidv4 } = require('uuid');
 const pg = require('pg');
 const router = express.Router();
 
-const limiter = expressRateLimit({
-    windowMs: 1000 * 60 * 60 * 24, // 1 day
-    max: 5, // limit each IP to 5 requests per windowMs
-    message: 'Too many requests from this IP, please try again after 24 hours'
-});
+const jwt = require('jsonwebtoken');
+const fs = require('fs');
+const path = require('path');
+
+const privateKey = fs.readFileSync(
+    path.join(__dirname, '../keys/private.pem'),
+    'utf8'
+);
 
 module.exports = function (httpRequestsTotal, dbConfig) {
     const limiter = expressRateLimit({
@@ -69,24 +72,36 @@ module.exports = function (httpRequestsTotal, dbConfig) {
 
             // create session cookie and encode it in base64
             console.log(`Create cookie session`);
-            const session = {
+            const payload = {
                 sid: uuidv4(),
                 userId: user.id,
+                username: user.username,
                 role: user.role_name
             };
-            console.log(`New session: ${JSON.stringify(session)}`);
-            const sessionString = JSON.stringify(session);
-            const sessionEncoded = Buffer.from(sessionString, 'ascii').toString('base64');
-            console.log(`New session cookie: ${sessionEncoded}`);
 
-            res.cookie('main_session', sessionEncoded, {
-                httpOnly: false, // cookie is not accessible via JavaScript
-                secure: true, // https only
-                sameSite: 'strict', // cookie is not sent in cross-site requests
-                maxAge: 1000 * 60 * 60 * 24 * 30 // 30 days
+            const token = jwt.sign(
+                payload,
+                privateKey,
+                {
+                    algorithm: 'RS256',
+                    expiresIn: '1h',
+                    issuer: 'auth-server',
+                    audience: 'owasp-check-api'
+                }
+            );
+
+            res.cookie('token', token, {
+                httpOnly: true,
+                secure: true,
+                sameSite: 'strict',
+                maxAge: 1000 * 60 * 60
             });
+
             httpRequestsTotal.inc({ endpoint: 'login', method: 'POST', status_code: '200'});
-            res.json({message: 'Login successful' });
+            res.json({
+                message: 'Login successful',
+                token: token
+            });
         } catch (err) {
             console.error(err);
             httpRequestsTotal.inc({ endpoint: 'login', method: 'POST', status_code: '500'});
@@ -96,9 +111,16 @@ module.exports = function (httpRequestsTotal, dbConfig) {
 
     router.get('/logout', async (req, res) => {
         // clear session cookie
-        res.clearCookie('main_session');
-        httpRequestsTotal.inc({ endpoint: 'logout', method: 'GET', status_code: '200'});
-        res.json({message: 'Logout successful'});
+        res.clearCookie('token');
+        httpRequestsTotal.inc({ 
+            endpoint: 'logout', 
+            method: 'GET', 
+            status_code: '200'
+        });
+
+        res.json({
+            message: 'Login successful'
+        });
     })
 
     router.post('/register', async (req, res) => {
@@ -147,6 +169,4 @@ module.exports = function (httpRequestsTotal, dbConfig) {
             res.status(500).json({error: 'Internal server error'});
         }
     })
-
-    return router;
 };
